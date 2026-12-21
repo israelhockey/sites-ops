@@ -8,6 +8,18 @@ const day = (offset: number) => new Date(Date.now() - offset * 864e5).toISOStrin
 
 // ---- Google service-account auth (JWT -> access token) ----
 async function googleToken(): Promise<string | null> {
+  // Preferred: the owner's own Google sign-in (refresh token), so every property the owner can see is readable.
+  const rt = Deno.env.get("GOOGLE_REFRESH_TOKEN"), cid = Deno.env.get("GOOGLE_CLIENT_ID"), cs = Deno.env.get("GOOGLE_CLIENT_SECRET");
+  if (rt && cid && cs) {
+    const r = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: rt, client_id: cid, client_secret: cs }),
+    });
+    const t = await r.json();
+    if (t.access_token) return t.access_token;
+    console.error("google refresh failed", JSON.stringify(t));
+  }
+  // Fallback: service account
   const raw = Deno.env.get("GOOGLE_SA_JSON");
   if (!raw) return null;
   const sa = JSON.parse(raw);
