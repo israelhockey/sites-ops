@@ -23,7 +23,7 @@ Deno.serve(async (req) => {
       body: new URLSearchParams({ code, client_id: cid, client_secret: cs, redirect_uri: redirect, grant_type: "authorization_code" }),
     });
     const t = await r.json();
-    if (!t.refresh_token) { console.error("exchange failed", JSON.stringify(t)); return back("failed"); }
+    if (!t.refresh_token) { console.error("exchange failed", JSON.stringify(t)); return back("failed_" + (t.error ?? "no_refresh_token")); }
     // Only our own Google account may be connected.
     const info = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${t.id_token}`).then((r) => r.json()).catch(() => ({}));
     if (!info.email || !ALLOWED.includes(String(info.email).toLowerCase())) return back("wrongaccount");

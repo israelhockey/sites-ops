@@ -76,7 +76,7 @@ async function route() {
   if (!(await requireLogin())) return;
   document.getElementById('nav').style.visibility = '';
   let h = location.hash.replace(/^#/, '') || '/';
-  const gm = h.match(/[?&]google=(\w+)/);
+  const gm = h.match(/[?&]google=([\w-]+)/);
   if (gm) {
     h = h.split('?')[0]; history.replaceState(null, '', location.pathname + '#' + h);
     toast({ connected: 'Google connected. Pulling your data now…', denied: 'Google connection was cancelled', expired: 'That link expired, click Connect Google again', signin: 'Sign in first, then click Connect Google', wrongaccount: 'Use the israelhockey2021@gmail.com Google account', failed: 'Google connection failed, try again' }[gm[1]] || 'Google: ' + gm[1]);
