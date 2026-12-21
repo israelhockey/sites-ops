@@ -76,6 +76,12 @@ async function route() {
   if (!(await requireLogin())) return;
   document.getElementById('nav').style.visibility = '';
   let h = location.hash.replace(/^#/, '') || '/';
+  const gm = h.match(/[?&]google=(\w+)/);
+  if (gm) {
+    h = h.split('?')[0]; history.replaceState(null, '', location.pathname + '#' + h);
+    toast({ connected: 'Google connected. Pulling your data now…', denied: 'Google connection was cancelled', expired: 'That link expired, click Connect Google again', signin: 'Sign in first, then click Connect Google', failed: 'Google connection failed, try again' }[gm[1]] || 'Google: ' + gm[1]);
+    if (gm[1] === 'connected') fetch(SB_URL + '/functions/v1/sync?force=1').then(() => route()).catch(() => {});
+  }
   if (!h.startsWith('/')) { history.replaceState(null, '', location.pathname); h = '/'; } // sign-in link tokens
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + h || (h.startsWith('/site') && a.getAttribute('href') === '#/')));
   const [, page, id, tab] = h.split('/');
@@ -103,6 +109,7 @@ async function overview() {
   const last = run[0];
   $app.innerHTML = `
   <div class="row"><h1>All sites</h1><span class="right muted small">${last ? 'Data updated ' + ago(last.finished_at || last.started_at) : 'No data pulled yet'}</span>
+  <button class="small ghost" id="gconnect" style="color:var(--brand)">Connect Google</button>
   <button class="small ghost" id="syncnow" style="color:var(--brand)">Refresh data</button></div>
   <div class="kpis">
     <div class="kpi"><b>${sites.length}</b><span>Sites</span></div>
@@ -126,6 +133,10 @@ async function overview() {
       </div>
       <div class="muted small" style="margin-top:8px">Launch checklist ${esc(s.launch_progress || '')}${s.gsc_property ? '' : ' · <span class="dn-r">Search Console not connected</span>'}</div>
     </a>`).join('') || '<div class="empty">No sites yet. <a href="#/add">Add your first site</a>.</div>'}</div>`;
+  document.getElementById('gconnect').onclick = async () => {
+    const { data: { session } } = await sb.auth.getSession();
+    location.href = SB_URL + '/functions/v1/google-connect?t=' + encodeURIComponent(session?.access_token || '');
+  };
   document.getElementById('syncnow').onclick = async e => {
     e.target.disabled = true; e.target.textContent = 'Refreshing…';
     const r = await fetch(SB_URL + '/functions/v1/sync').then(r => r.json()).catch(() => ({}));

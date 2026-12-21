@@ -1,0 +1,44 @@
+// google-connect: one-click "Connect Google" for the dashboard.
+// Step 1 (from the dashboard, signed in): /google-connect?t=<supabase access token> -> Google consent screen.
+// Step 2 (Google redirects back): /google-connect?code=..&state=.. -> saves the refresh token, back to the dashboard.
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const DASH = "https://israelhockey.github.io/sites-ops/";
+const SCOPES = "https://www.googleapis.com/auth/webmasters.readonly https://www.googleapis.com/auth/analytics.readonly";
+
+Deno.serve(async (req) => {
+  const url = new URL(req.url);
+  const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const cid = Deno.env.get("GOOGLE_CLIENT_ID")!, cs = Deno.env.get("GOOGLE_CLIENT_SECRET")!;
+  const redirect = `${Deno.env.get("SUPABASE_URL")}/functions/v1/google-connect`;
+  const back = (msg: string) => Response.redirect(`${DASH}#/?google=${encodeURIComponent(msg)}`, 302);
+
+  const code = url.searchParams.get("code"), state = url.searchParams.get("state");
+  if (code && state) {
+    const { data: st } = await db.from("oauth_states").delete().eq("state", state).select().maybeSingle();
+    if (!st || Date.now() - new Date(st.created_at).getTime() > 15 * 60e3) return back("expired");
+    const r = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ code, client_id: cid, client_secret: cs, redirect_uri: redirect, grant_type: "authorization_code" }),
+    });
+    const t = await r.json();
+    if (!t.refresh_token) { console.error("exchange failed", JSON.stringify(t)); return back("failed"); }
+    await db.from("app_settings").upsert({ key: "google_refresh_token", value: t.refresh_token, updated_at: new Date().toISOString() });
+    await db.from("activity").insert({ note: "Google (Search Console + Analytics) connected" }).then(() => {}, () => {});
+    return back("connected");
+  }
+  if (url.searchParams.get("error")) return back("denied");
+
+  // Start: only signed-in dashboard users may begin the connection.
+  const tok = url.searchParams.get("t") ?? "";
+  const { data: u } = await db.auth.getUser(tok);
+  if (!u?.user) return back("signin");
+  const s = crypto.randomUUID();
+  await db.from("oauth_states").insert({ state: s });
+  const g = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+  g.search = new URLSearchParams({
+    client_id: cid, redirect_uri: redirect, response_type: "code", scope: SCOPES,
+    access_type: "offline", prompt: "consent", include_granted_scopes: "true", state: s,
+  }).toString();
+  return Response.redirect(g.toString(), 302);
+});

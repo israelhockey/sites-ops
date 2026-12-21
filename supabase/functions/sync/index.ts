@@ -7,9 +7,10 @@ const json = (o: unknown, s = 200) => new Response(JSON.stringify(o), { status: 
 const day = (offset: number) => new Date(Date.now() - offset * 864e5).toISOString().slice(0, 10);
 
 // ---- Google service-account auth (JWT -> access token) ----
-async function googleToken(): Promise<string | null> {
-  // Preferred: the owner's own Google sign-in (refresh token), so every property the owner can see is readable.
-  const rt = Deno.env.get("GOOGLE_REFRESH_TOKEN"), cid = Deno.env.get("GOOGLE_CLIENT_ID"), cs = Deno.env.get("GOOGLE_CLIENT_SECRET");
+async function googleToken(db: any): Promise<string | null> {
+  // Preferred: the owner's own Google sign-in (refresh token saved by "Connect Google"), so every property the owner can see is readable.
+  const saved = (await db.from("app_settings").select("value").eq("key", "google_refresh_token").maybeSingle()).data?.value;
+  const rt = saved ?? Deno.env.get("GOOGLE_REFRESH_TOKEN"), cid = Deno.env.get("GOOGLE_CLIENT_ID"), cs = Deno.env.get("GOOGLE_CLIENT_SECRET");
   if (rt && cid && cs) {
     const r = await fetch("https://oauth2.googleapis.com/token", {
       method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -65,7 +66,7 @@ Deno.serve(async (req) => {
   const { data: run } = only === "checks" ? { data: null } : await db.from("sync_runs").insert({}).select("id").single();
   const { data: sites } = await db.from("sites").select("*").neq("status", "paused");
   const summary: Record<string, unknown> = {};
-  const token = only === "checks" ? null : await googleToken().catch(() => null);
+  const token = only === "checks" ? null : await googleToken(db).catch(() => null);
   const bingKey = Deno.env.get("BING_API_KEY");
 
   // Fill in missing Search Console properties automatically
