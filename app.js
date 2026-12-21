@@ -75,7 +75,8 @@ sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_IN') { document.getElemen
 async function route() {
   if (!(await requireLogin())) return;
   document.getElementById('nav').style.visibility = '';
-  const h = location.hash.replace(/^#/, '') || '/';
+  let h = location.hash.replace(/^#/, '') || '/';
+  if (!h.startsWith('/')) { history.replaceState(null, '', location.pathname); h = '/'; } // sign-in link tokens
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + h || (h.startsWith('/site') && a.getAttribute('href') === '#/')));
   const [, page, id, tab] = h.split('/');
   try {
