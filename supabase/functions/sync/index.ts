@@ -59,6 +59,17 @@ Deno.serve(async (req) => {
   const only = url.searchParams.get("only"); // "checks" for uptime-only runs
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
+  if (only === "gastreams") { // temporary: list Analytics web streams
+    const tk = await googleToken(db).catch(() => null);
+    const H = { headers: { Authorization: `Bearer ${tk}` } };
+    const acc = await fetch("https://analyticsadmin.googleapis.com/v1beta/accountSummaries?pageSize=200", H).then((r) => r.json());
+    const out: unknown[] = [];
+    for (const a of acc.accountSummaries ?? []) for (const p of a.propertySummaries ?? []) {
+      const ds = await fetch(`https://analyticsadmin.googleapis.com/v1beta/${p.property}/dataStreams`, H).then((r) => r.json());
+      for (const d of ds.dataStreams ?? []) out.push({ account: a.displayName, property: p.property, name: p.displayName, uri: d.webStreamData?.defaultUri, mid: d.webStreamData?.measurementId });
+    }
+    return json(out);
+  }
   if (only !== "checks") {
     const { data: last } = await db.from("sync_runs").select("started_at").order("started_at", { ascending: false }).limit(1).maybeSingle();
     if (last && Date.now() - new Date(last.started_at).getTime() < 10 * 60 * 1000) return json({ skipped: "ran in last 10 minutes" });
