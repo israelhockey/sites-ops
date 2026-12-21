@@ -59,6 +59,12 @@ Deno.serve(async (req) => {
   const only = url.searchParams.get("only"); // "checks" for uptime-only runs
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
+  if (only === "properties") { // list every Search Console property we can see
+    const tk = await googleToken(db).catch(() => null);
+    if (!tk) return json({ error: "no google" }, 400);
+    const r = await fetch("https://www.googleapis.com/webmasters/v3/sites", { headers: { Authorization: `Bearer ${tk}` } }).then((r) => r.json());
+    return json((r.siteEntry ?? []).map((x: any) => ({ site: x.siteUrl, level: x.permissionLevel })));
+  }
   if (only !== "checks") {
     const { data: last } = await db.from("sync_runs").select("started_at").order("started_at", { ascending: false }).limit(1).maybeSingle();
     if (last && Date.now() - new Date(last.started_at).getTime() < 10 * 60 * 1000) return json({ skipped: "ran in last 10 minutes" });
