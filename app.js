@@ -79,7 +79,7 @@ async function route() {
   const gm = h.match(/[?&]google=(\w+)/);
   if (gm) {
     h = h.split('?')[0]; history.replaceState(null, '', location.pathname + '#' + h);
-    toast({ connected: 'Google connected. Pulling your data now…', denied: 'Google connection was cancelled', expired: 'That link expired, click Connect Google again', signin: 'Sign in first, then click Connect Google', failed: 'Google connection failed, try again' }[gm[1]] || 'Google: ' + gm[1]);
+    toast({ connected: 'Google connected. Pulling your data now…', denied: 'Google connection was cancelled', expired: 'That link expired, click Connect Google again', signin: 'Sign in first, then click Connect Google', wrongaccount: 'Use the israelhockey2021@gmail.com Google account', failed: 'Google connection failed, try again' }[gm[1]] || 'Google: ' + gm[1]);
     if (gm[1] === 'connected') fetch(SB_URL + '/functions/v1/sync?force=1').then(() => route()).catch(() => {});
   }
   if (!h.startsWith('/')) { history.replaceState(null, '', location.pathname); h = '/'; } // sign-in link tokens

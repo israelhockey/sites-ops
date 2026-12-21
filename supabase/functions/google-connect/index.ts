@@ -1,10 +1,11 @@
 // google-connect: one-click "Connect Google" for the dashboard.
-// Step 1 (from the dashboard, signed in): /google-connect?t=<supabase access token> -> Google consent screen.
+// Step 1: /google-connect -> Google consent screen.
 // Step 2 (Google redirects back): /google-connect?code=..&state=.. -> saves the refresh token, back to the dashboard.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const DASH = "https://israelhockey.github.io/sites-ops/";
-const SCOPES = "https://www.googleapis.com/auth/webmasters.readonly https://www.googleapis.com/auth/analytics.readonly";
+const SCOPES = "openid email https://www.googleapis.com/auth/webmasters.readonly https://www.googleapis.com/auth/analytics.readonly";
+const ALLOWED = (Deno.env.get("GOOGLE_ALLOWED_EMAILS") ?? "israelhockey2021@gmail.com").toLowerCase().split(",").map((x) => x.trim());
 
 Deno.serve(async (req) => {
   const url = new URL(req.url);
@@ -23,16 +24,16 @@ Deno.serve(async (req) => {
     });
     const t = await r.json();
     if (!t.refresh_token) { console.error("exchange failed", JSON.stringify(t)); return back("failed"); }
+    // Only our own Google account may be connected.
+    const info = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${t.id_token}`).then((r) => r.json()).catch(() => ({}));
+    if (!info.email || !ALLOWED.includes(String(info.email).toLowerCase())) return back("wrongaccount");
     await db.from("app_settings").upsert({ key: "google_refresh_token", value: t.refresh_token, updated_at: new Date().toISOString() });
     await db.from("activity").insert({ note: "Google (Search Console + Analytics) connected" }).then(() => {}, () => {});
     return back("connected");
   }
   if (url.searchParams.get("error")) return back("denied");
 
-  // Start: only signed-in dashboard users may begin the connection.
-  const tok = url.searchParams.get("t") ?? "";
-  const { data: u } = await db.auth.getUser(tok);
-  if (!u?.user) return back("signin");
+  // Start: send to Google. The account is checked on the way back (see ALLOWED).
   const s = crypto.randomUUID();
   await db.from("oauth_states").insert({ state: s });
   const g = new URL("https://accounts.google.com/o/oauth2/v2/auth");
