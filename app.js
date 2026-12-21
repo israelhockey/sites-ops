@@ -59,23 +59,18 @@ async function requireLogin() {
   document.getElementById('signout').hidden = !session;
   if (session) return true;
   document.getElementById('nav').style.visibility = 'hidden';
-  $app.innerHTML = `<div class="card login"><h1>Sign in</h1><p class="muted">Enter your email. We'll email you a sign-in code (and link).</p>
-  <form id="lf"><label>Email<input id="le" type="email" required autocomplete="email"></label><p><button>Send code</button></p></form>
-  <form id="cf" hidden><label>Code from the email<input id="lc" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></label><p><button>Sign in</button></p></form>
+  $app.innerHTML = `<div class="card login"><h1>Sign in</h1><p class="muted">Enter your email and we'll send you a sign-in link. Open it once, in this browser.</p>
+  <form id="lf"><label>Email<input id="le" type="email" required autocomplete="email"></label><p><button>Send sign-in link</button></p></form>
   <p id="lm" class="muted small"></p></div>`;
   const msg = t => document.getElementById('lm').textContent = t;
-  const why = e => /rate|too many|seconds/i.test(e.message) ? 'Too many emails sent in the last hour. Use the code from the last email, or wait a bit.' : /not allowed|not found|signups/i.test(e.message) ? 'That email is not on the team list.' : e.message;
+  const why = e => /rate|too many|seconds/i.test(e.message) ? 'Too many sign-in emails in the last hour (the free plan allows 2). Use the last link, or wait a bit.' : /not allowed|not found|signups/i.test(e.message) ? 'That email is not on the team list.' : e.message;
   document.getElementById('lf').onsubmit = async e => {
     e.preventDefault();
     const { error } = await sb.auth.signInWithOtp({ email: document.getElementById('le').value.trim(), options: { shouldCreateUser: false, emailRedirectTo: location.origin + location.pathname } });
-    document.getElementById('cf').hidden = false;
-    msg(error ? why(error) : 'Check your inbox and type the code here.');
+    msg(error ? why(error) : 'Check your inbox for the sign-in link.');
   };
-  document.getElementById('cf').onsubmit = async e => {
-    e.preventDefault();
-    const { error } = await sb.auth.verifyOtp({ email: document.getElementById('le').value.trim(), token: document.getElementById('lc').value.trim(), type: 'email' });
-    if (error) msg(/expired|invalid/i.test(error.message) ? 'That code is wrong or expired. Send a new one.' : error.message);
-  };
+  const he = new URLSearchParams(location.hash.slice(1));
+  if (he.get('error_code') === 'otp_expired') msg('That sign-in link was already used or expired. Send a new one.');
   return false;
 }
 document.getElementById('signout').onclick = async () => { await sb.auth.signOut(); location.hash = '#/'; location.reload(); };
