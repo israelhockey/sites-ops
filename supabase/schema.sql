@@ -190,3 +190,7 @@ alter table app_settings enable row level security;
 alter table oauth_states enable row level security;
 revoke all on app_settings, oauth_states from anon, authenticated;
 grant all on app_settings, oauth_states to service_role;
+
+-- Leads from sites with their own system: their id, for dedupe
+alter table leads add column if not exists external_id text;
+create unique index if not exists leads_site_external on leads(site_id, external_id) where external_id is not null;

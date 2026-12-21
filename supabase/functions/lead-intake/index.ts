@@ -33,15 +33,23 @@ Deno.serve(async (req) => {
     renter = data;
   }
 
-  const lead = {
+  // external_id = the lead's id in the site's own system (dedupes live feed + backfill)
+  const ext = clip(d.external_id, 80);
+  const when = ext && typeof d.created_at === "string" && !isNaN(Date.parse(d.created_at)) ? new Date(d.created_at).toISOString() : undefined;
+  const lead: Record<string, unknown> = {
     site_id: site?.id ?? null,
-    source: "form",
+    source: "form", external_id: ext, ...(when ? { created_at: when } : {}),
     name: clip(d.name, 120), phone: clip(d.phone, 40), email: clip(d.email, 160),
     zip: clip(d.zip, 12), issue: clip(d.issue, 1000), page: clip(d.page, 300),
     raw: d,
   };
+  if (ext && site) {
+    const { data: dup } = await db.from("leads").select("id").eq("site_id", site.id).eq("external_id", ext).maybeSingle();
+    if (dup) return json({ success: true, id: dup.id, duplicate: true });
+  }
   const { data: saved, error } = await db.from("leads").insert(lead).select("id").single();
   if (error) return json({ success: false, error: "save failed" }, 500);
+  if (d.notify === false) return json({ success: true, id: saved.id, emailed: false });
 
   // Email it out
   const to: string[] = [];
