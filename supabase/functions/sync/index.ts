@@ -59,19 +59,6 @@ Deno.serve(async (req) => {
   const only = url.searchParams.get("only"); // "checks" for uptime-only runs
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
-  if (only === "bingtest") { // diagnose the Bing key without exposing it
-    const k = Deno.env.get("BING_API_KEY") ?? "";
-    const u = await fetch(`https://ssl.bing.com/webmaster/api.svc/json/GetUserSites?apikey=${encodeURIComponent(k.trim())}`);
-    const site = url.searchParams.get("site") ?? "https://anjlocksmith.com/";
-    const t = await fetch(`https://ssl.bing.com/webmaster/api.svc/json/GetRankAndTrafficStats?siteUrl=${encodeURIComponent(site)}&apikey=${encodeURIComponent(k.trim())}`);
-    return json({ keyLen: k.length, keyHasSpace: k !== k.trim(), userSites: u.status, userSitesBody: (await u.text()).slice(0, 300), stats: t.status, statsBody: (await t.text()).slice(0, 300) });
-  }
-  if (only === "properties") { // list every Search Console property we can see
-    const tk = await googleToken(db).catch(() => null);
-    if (!tk) return json({ error: "no google" }, 400);
-    const r = await fetch("https://www.googleapis.com/webmasters/v3/sites", { headers: { Authorization: `Bearer ${tk}` } }).then((r) => r.json());
-    return json((r.siteEntry ?? []).map((x: any) => ({ site: x.siteUrl, level: x.permissionLevel })));
-  }
   if (only !== "checks") {
     const { data: last } = await db.from("sync_runs").select("started_at").order("started_at", { ascending: false }).limit(1).maybeSingle();
     if (last && Date.now() - new Date(last.started_at).getTime() < 10 * 60 * 1000) return json({ skipped: "ran in last 10 minutes" });
