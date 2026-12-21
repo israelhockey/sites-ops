@@ -76,6 +76,29 @@ Deno.serve(async (req) => {
     if (r.ok) gscSites = ((await r.json()).siteEntry ?? []).map((s: { siteUrl: string }) => s.siteUrl);
   }
 
+  // Analytics properties by website host (for sites with no ga4_property yet)
+  const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
+  let gaByHost: Record<string, string> | null = null;
+  const gaLookup = async () => {
+    if (gaByHost || !token) return gaByHost ?? {};
+    gaByHost = {};
+    const H = { headers: { Authorization: `Bearer ${token}` } };
+    const acc = await fetch("https://analyticsadmin.googleapis.com/v1beta/accountSummaries?pageSize=200", H).then((r) => r.json()).catch(() => ({}));
+    for (const a of acc.accountSummaries ?? []) for (const p of a.propertySummaries ?? []) {
+      const ds = await fetch(`https://analyticsadmin.googleapis.com/v1beta/${p.property}/dataStreams`, H).then((r) => r.json()).catch(() => ({}));
+      for (const d of ds.dataStreams ?? []) { const h = host(d.webStreamData?.defaultUri ?? ""); if (h && !gaByHost[h]) gaByHost[h] = p.property.split("/")[1]; }
+    }
+    return gaByHost;
+  };
+  // Bing sites in our Bing Webmaster account
+  let bingSites: string[] | null = null;
+  const bingLookup = async () => {
+    if (bingSites || !bingKey) return bingSites ?? [];
+    const r = await fetch(`https://ssl.bing.com/webmaster/api.svc/json/GetUserSites?apikey=${bingKey}`).then((r) => r.json()).catch(() => ({}));
+    bingSites = (r.d ?? []).map((x: { Url: string }) => x.Url);
+    return bingSites;
+  };
+
   for (const s of sites ?? []) {
     const out: Record<string, unknown> = {};
     // Uptime
@@ -113,7 +136,11 @@ Deno.serve(async (req) => {
       } catch (e) { out.gsc = String(e).slice(0, 200); }
     } else out.gsc = token ? "no Search Console access" : "no Google key";
 
-    // Google Analytics
+    // Google Analytics (auto-link the property by website address)
+    if (token && !s.ga4_property) {
+      const id = (await gaLookup())[s.domain.replace(/^www\./, "")];
+      if (id) { s.ga4_property = id; await db.from("sites").update({ ga4_property: id }).eq("id", s.id); }
+    }
     if (token && s.ga4_property) {
       try {
         const r = await fetch(`https://analyticsdata.googleapis.com/v1beta/properties/${s.ga4_property}:runReport`, {
@@ -132,7 +159,11 @@ Deno.serve(async (req) => {
       } catch (e) { out.ga = String(e).slice(0, 200); }
     }
 
-    // Bing
+    // Bing (auto-link the site from our Bing Webmaster account)
+    if (bingKey && !s.bing_site) {
+      const b = (await bingLookup()).find((u) => host(u) === s.domain.replace(/^www\./, ""));
+      if (b) { s.bing_site = b; await db.from("sites").update({ bing_site: b }).eq("id", s.id); }
+    }
     if (bingKey && s.bing_site) {
       try {
         const r = await fetch(`https://ssl.bing.com/webmaster/api.svc/json/GetRankAndTrafficStats?siteUrl=${encodeURIComponent(s.bing_site)}&apikey=${bingKey}`);
