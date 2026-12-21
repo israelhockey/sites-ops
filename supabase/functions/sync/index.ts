@@ -59,6 +59,13 @@ Deno.serve(async (req) => {
   const only = url.searchParams.get("only"); // "checks" for uptime-only runs
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
+  if (only === "bingtest") { // diagnose the Bing key without exposing it
+    const k = Deno.env.get("BING_API_KEY") ?? "";
+    const u = await fetch(`https://ssl.bing.com/webmaster/api.svc/json/GetUserSites?apikey=${encodeURIComponent(k.trim())}`);
+    const site = url.searchParams.get("site") ?? "https://anjlocksmith.com/";
+    const t = await fetch(`https://ssl.bing.com/webmaster/api.svc/json/GetRankAndTrafficStats?siteUrl=${encodeURIComponent(site)}&apikey=${encodeURIComponent(k.trim())}`);
+    return json({ keyLen: k.length, keyHasSpace: k !== k.trim(), userSites: u.status, userSitesBody: (await u.text()).slice(0, 300), stats: t.status, statsBody: (await t.text()).slice(0, 300) });
+  }
   if (only === "properties") { // list every Search Console property we can see
     const tk = await googleToken(db).catch(() => null);
     if (!tk) return json({ error: "no google" }, 400);
@@ -73,7 +80,7 @@ Deno.serve(async (req) => {
   const { data: sites } = await db.from("sites").select("*").neq("status", "paused");
   const summary: Record<string, unknown> = {};
   const token = only === "checks" ? null : await googleToken(db).catch(() => null);
-  const bingKey = Deno.env.get("BING_API_KEY");
+  const bingKey = Deno.env.get("BING_API_KEY")?.trim();
 
   // Fill in missing Search Console properties automatically
   let gscSites: string[] = [];
